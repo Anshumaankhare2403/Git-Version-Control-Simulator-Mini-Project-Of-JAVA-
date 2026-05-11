@@ -1,0 +1,13 @@
+gitsimulator\controller\GitSimulatorController$CommitRequest.class
+gitsimulator\controller\GitSimulatorController.class
+gitsimulator\model\Commit.class
+gitsimulator\core\Repository.class
+gitsimulator\GitSimulatorApplication.class
+gitsimulator\config\GitConfig.class
+gitsimulator\controller\GitSimulatorController$BranchRequest.class
+gitsimulator\controller\GitSimulatorController$MergeRequest.class
+gitsimulator\core\VersionControl.class
+gitsimulator\exception\MergeConflictException.class
+gitsimulator\model\Branch.class
+gitsimulator\config\CorsConfig.class
+gitsimulator\exception\BranchNotFoundException.class
