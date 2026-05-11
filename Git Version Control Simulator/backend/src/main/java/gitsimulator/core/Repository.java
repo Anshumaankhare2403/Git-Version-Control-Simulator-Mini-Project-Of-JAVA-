@@ -1,6 +1,5 @@
 package gitsimulator.core;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import gitsimulator.exception.BranchNotFoundException;
 import gitsimulator.exception.MergeConflictException;
 import gitsimulator.model.Branch;
@@ -8,43 +7,31 @@ import gitsimulator.model.Commit;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.*;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 public class Repository {
-    private final String REPO_PATH = "test-repo";
-    private final String GIT_DIR = REPO_PATH + "/.gitsimulator";
-    private final String COMMITS_DIR = GIT_DIR + "/commits";
-    private final String BRANCHES_DIR = GIT_DIR + "/branches";
-    private final String STAGING_DIR = GIT_DIR + "/staging";
-    private final String METADATA_DIR = GIT_DIR + "/metadata";
-    
-    private final ObjectMapper mapper = new ObjectMapper();
+    private List<Commit> commits;
+    private Map<String, Branch> branches;
+    private List<String> stagedFiles;
+    private String activeBranch;
 
     public Repository() {
-        initRepo();
+        resetRepository();
     }
 
     public void initRepo() {
-        try {
-            Files.createDirectories(Paths.get(COMMITS_DIR));
-            Files.createDirectories(Paths.get(BRANCHES_DIR));
-            Files.createDirectories(Paths.get(STAGING_DIR));
-            Files.createDirectories(Paths.get(METADATA_DIR));
-            
-            File activeBranchFile = new File(METADATA_DIR + "/HEAD");
-            if (!activeBranchFile.exists()) {
-                Files.write(activeBranchFile.toPath(), "main".getBytes());
-                Branch main = new Branch("main", null, null);
-                saveBranch(main);
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        resetRepository();
+    }
+
+    public void resetRepository() {
+        this.commits = new ArrayList<>();
+        this.branches = new HashMap<>();
+        this.stagedFiles = new ArrayList<>();
+        this.activeBranch = "main";
+        
+        Branch main = new Branch("main", null, null);
+        branches.put("main", main);
     }
 
     private String generateHexHash() {
@@ -52,98 +39,38 @@ public class Repository {
     }
 
     public String getActiveBranchName() {
-        try {
-            return new String(Files.readAllBytes(Paths.get(METADATA_DIR + "/HEAD"))).trim();
-        } catch (IOException e) {
-            return "main";
-        }
-    }
-
-    private void setActiveBranchName(String branchName) throws IOException {
-        Files.write(Paths.get(METADATA_DIR + "/HEAD"), branchName.getBytes());
+        return this.activeBranch;
     }
 
     public Branch getBranch(String name) {
-        File file = new File(BRANCHES_DIR + "/" + name + ".json");
-        if (!file.exists()) return null;
-        try {
-            return mapper.readValue(file, Branch.class);
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    public void saveBranch(Branch branch) {
-        try {
-            mapper.writeValue(new File(BRANCHES_DIR + "/" + branch.getName() + ".json"), branch);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        return branches.get(name);
     }
 
     public Commit getCommit(String id) {
         if (id == null) return null;
-        File file = new File(COMMITS_DIR + "/" + id + "/metadata.json");
-        if (!file.exists()) return null;
-        try {
-            return mapper.readValue(file, Commit.class);
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    public void saveCommit(Commit commit) {
-        try {
-            File commitDir = new File(COMMITS_DIR + "/" + commit.getCommitId());
-            if (!commitDir.exists()) commitDir.mkdirs();
-            mapper.writeValue(new File(commitDir, "metadata.json"), commit);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        return commits.stream().filter(c -> c.getCommitId().equals(id)).findFirst().orElse(null);
     }
 
     public Map<String, Branch> getBranches() {
-        Map<String, Branch> map = new HashMap<>();
-        File[] files = new File(BRANCHES_DIR).listFiles((dir, name) -> name.endsWith(".json"));
-        if (files != null) {
-            for (File f : files) {
-                try {
-                    Branch b = mapper.readValue(f, Branch.class);
-                    map.put(b.getName(), b);
-                } catch (IOException ignored) {}
-            }
-        }
-        return map;
+        return this.branches;
     }
 
     public List<Commit> getAllCommits() {
-        List<Commit> list = new ArrayList<>();
-        File[] dirs = new File(COMMITS_DIR).listFiles(File::isDirectory);
-        if (dirs != null) {
-            for (File d : dirs) {
-                try {
-                    Commit c = mapper.readValue(new File(d, "metadata.json"), Commit.class);
-                    list.add(c);
-                } catch (IOException ignored) {}
-            }
-        }
-        return list;
+        return this.commits;
     }
 
-    public void stageFile(MultipartFile file) throws IOException {
-        Files.createDirectories(Paths.get(STAGING_DIR));
-        Path dest = Paths.get(STAGING_DIR, file.getOriginalFilename());
-        file.transferTo(dest.toFile());
+    public void stageFile(MultipartFile file) {
+        if (file.getOriginalFilename() != null && !stagedFiles.contains(file.getOriginalFilename())) {
+            stagedFiles.add(file.getOriginalFilename());
+        }
     }
 
     public List<String> getStagedFiles() {
-        File[] files = new File(STAGING_DIR).listFiles();
-        return files == null ? new ArrayList<>() : Arrays.stream(files).map(File::getName).collect(Collectors.toList());
+        return new ArrayList<>(stagedFiles);
     }
 
-    public void commit(String message, String author) throws IOException {
-        String branchName = getActiveBranchName();
-        Branch branch = getBranch(branchName);
+    public void commit(String message, String author) {
+        Branch branch = getBranch(activeBranch);
         if (branch == null) throw new RuntimeException("Branch not found");
 
         String commitId = generateHexHash();
@@ -151,89 +78,53 @@ public class Repository {
         
         List<String> filesInCommit = new ArrayList<>();
         
-        File commitFilesDir = new File(COMMITS_DIR + "/" + commitId + "/files");
-        commitFilesDir.mkdirs();
+        // Copy parent's files
+        if (parent != null && parent.getFiles() != null) {
+            filesInCommit.addAll(parent.getFiles());
+        }
 
-        if (parent != null) {
-            File parentFilesDir = new File(COMMITS_DIR + "/" + parent.getCommitId() + "/files");
-            if (parentFilesDir.exists() && parentFilesDir.listFiles() != null) {
-                for (File f : parentFilesDir.listFiles()) {
-                    Files.copy(f.toPath(), Paths.get(commitFilesDir.getPath(), f.getName()), StandardCopyOption.REPLACE_EXISTING);
-                    filesInCommit.add(f.getName());
-                }
+        // Add staged files (overwrite mock logic handled by Set or just adding)
+        for (String file : stagedFiles) {
+            if (!filesInCommit.contains(file)) {
+                filesInCommit.add(file);
             }
         }
 
-        File[] stagedFiles = new File(STAGING_DIR).listFiles();
-        if (stagedFiles != null) {
-            for (File f : stagedFiles) {
-                Files.copy(f.toPath(), Paths.get(commitFilesDir.getPath(), f.getName()), StandardCopyOption.REPLACE_EXISTING);
-                if (!filesInCommit.contains(f.getName())) {
-                    filesInCommit.add(f.getName());
-                }
-                f.delete();
-            }
-        }
+        // Clear staging area
+        stagedFiles.clear();
 
-        String type = branchName.equals("main") ? "Normal" : "Branch Commit";
-        Commit newCommit = new Commit(commitId, message, author, parent != null ? parent.getCommitId() : null, branchName, type, filesInCommit);
+        String type = activeBranch.equals("main") ? "Normal" : "Branch Commit";
+        Commit newCommit = new Commit(commitId, message, author, parent != null ? parent.getCommitId() : null, activeBranch, type, filesInCommit);
         
-        saveCommit(newCommit);
-        
+        commits.add(newCommit);
         branch.setHeadCommitId(commitId);
-        saveBranch(branch);
     }
 
     public void createBranch(String branchName) {
-        if (getBranch(branchName) != null) {
+        if (branches.containsKey(branchName)) {
             throw new RuntimeException("Branch '" + branchName + "' already exists.");
         }
-        String activeName = getActiveBranchName();
-        Branch activeBranch = getBranch(activeName);
-        
-        Branch newBranch = new Branch(branchName, activeBranch.getHeadCommitId(), activeBranch.getHeadCommitId());
-        saveBranch(newBranch);
+        Branch active = getBranch(activeBranch);
+        Branch newBranch = new Branch(branchName, active.getHeadCommitId(), active.getHeadCommitId());
+        branches.put(branchName, newBranch);
     }
 
-    public void switchBranch(String branchName) throws BranchNotFoundException, IOException {
-        Branch target = getBranch(branchName);
-        if (target == null) {
+    public void switchBranch(String branchName) throws BranchNotFoundException {
+        if (!branches.containsKey(branchName)) {
             throw new BranchNotFoundException("Branch '" + branchName + "' does not exist");
         }
-        setActiveBranchName(branchName);
-        checkoutCommit(target.getHeadCommitId());
+        this.activeBranch = branchName;
     }
 
-    public void checkoutCommit(String commitId) throws IOException {
-        File repoDir = new File(REPO_PATH);
-        File[] workspaceFiles = repoDir.listFiles((dir, name) -> !name.equals(".gitsimulator"));
-        if (workspaceFiles != null) {
-            for (File f : workspaceFiles) {
-                f.delete();
-            }
-        }
-
-        if (commitId != null) {
-            File commitFilesDir = new File(COMMITS_DIR + "/" + commitId + "/files");
-            if (commitFilesDir.exists() && commitFilesDir.listFiles() != null) {
-                for (File f : commitFilesDir.listFiles()) {
-                    Files.copy(f.toPath(), Paths.get(REPO_PATH, f.getName()), StandardCopyOption.REPLACE_EXISTING);
-                }
-            }
-        }
-    }
-
-    public void merge(String sourceBranchName) throws BranchNotFoundException, MergeConflictException, IOException {
+    public void merge(String sourceBranchName) throws BranchNotFoundException, MergeConflictException {
         Branch sourceBranch = getBranch(sourceBranchName);
         if (sourceBranch == null) {
             throw new BranchNotFoundException("Branch '" + sourceBranchName + "' does not exist");
         }
         
-        String activeName = getActiveBranchName();
-        Branch activeBranch = getBranch(activeName);
-
+        Branch active = getBranch(activeBranch);
         Commit sourceHead = getCommit(sourceBranch.getHeadCommitId());
-        Commit activeHead = getCommit(activeBranch.getHeadCommitId());
+        Commit activeHead = getCommit(active.getHeadCommitId());
 
         if (sourceHead == null) {
             throw new RuntimeException("Nothing to merge.");
@@ -244,36 +135,20 @@ public class Repository {
         }
 
         String commitId = generateHexHash();
-        String mergeMessage = "Merge branch '" + sourceBranchName + "' into '" + activeName + "'";
+        String mergeMessage = "Merge branch '" + sourceBranchName + "' into '" + activeBranch + "'";
         
         List<String> combinedFiles = new ArrayList<>();
-        File commitFilesDir = new File(COMMITS_DIR + "/" + commitId + "/files");
-        commitFilesDir.mkdirs();
-
-        if (activeHead != null) {
-            File activeFilesDir = new File(COMMITS_DIR + "/" + activeHead.getCommitId() + "/files");
-            if (activeFilesDir.exists() && activeFilesDir.listFiles() != null) {
-                for (File f : activeFilesDir.listFiles()) {
-                    Files.copy(f.toPath(), Paths.get(commitFilesDir.getPath(), f.getName()), StandardCopyOption.REPLACE_EXISTING);
-                    combinedFiles.add(f.getName());
-                }
+        if (activeHead != null && activeHead.getFiles() != null) combinedFiles.addAll(activeHead.getFiles());
+        
+        if (sourceHead.getFiles() != null) {
+            for (String f : sourceHead.getFiles()) {
+                if (!combinedFiles.contains(f)) combinedFiles.add(f);
             }
         }
 
-        File sourceFilesDir = new File(COMMITS_DIR + "/" + sourceHead.getCommitId() + "/files");
-        if (sourceFilesDir.exists() && sourceFilesDir.listFiles() != null) {
-            for (File f : sourceFilesDir.listFiles()) {
-                Files.copy(f.toPath(), Paths.get(commitFilesDir.getPath(), f.getName()), StandardCopyOption.REPLACE_EXISTING);
-                if (!combinedFiles.contains(f.getName())) combinedFiles.add(f.getName());
-            }
-        }
-
-        Commit mergeCommit = new Commit(commitId, mergeMessage, "Auto-Merge", activeBranch.getHeadCommitId(), activeName, "Merge Commit", combinedFiles, sourceBranchName);
-        saveCommit(mergeCommit);
+        Commit mergeCommit = new Commit(commitId, mergeMessage, "Auto-Merge", active.getHeadCommitId(), activeBranch, "Merge Commit", combinedFiles, sourceBranchName);
+        commits.add(mergeCommit);
         
-        activeBranch.setHeadCommitId(commitId);
-        saveBranch(activeBranch);
-        
-        checkoutCommit(commitId);
+        active.setHeadCommitId(commitId);
     }
 }

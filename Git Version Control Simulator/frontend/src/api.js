@@ -3,6 +3,7 @@ import axios from 'axios';
 const API_URL = 'http://localhost:8080/api';
 
 export const initRepo = () => axios.post(`${API_URL}/repo/init`);
+export const resetRepo = () => axios.post(`${API_URL}/repo/reset`);
 export const fetchHistory = () => axios.get(`${API_URL}/history`);
 export const fetchBranches = () => axios.get(`${API_URL}/branches`);
 export const fetchActiveBranch = () => axios.get(`${API_URL}/active-branch`);

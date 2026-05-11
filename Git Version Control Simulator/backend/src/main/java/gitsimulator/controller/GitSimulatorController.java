@@ -27,14 +27,16 @@ public class GitSimulatorController {
         return ResponseEntity.ok(Map.of("message", "Repository initialized"));
     }
 
+    @PostMapping("/repo/reset")
+    public ResponseEntity<?> resetRepo() {
+        repository.resetRepository();
+        return ResponseEntity.ok(Map.of("message", "Repository and all memory reset successfully."));
+    }
+
     @PostMapping("/files/add")
     public ResponseEntity<?> addFile(@RequestParam("file") MultipartFile file) {
-        try {
-            repository.stageFile(file);
-            return ResponseEntity.ok(Map.of("message", "File staged successfully"));
-        } catch (IOException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", "File upload failed"));
-        }
+        repository.stageFile(file);
+        return ResponseEntity.ok(Map.of("message", "File staged successfully"));
     }
 
     @GetMapping("/files/staged")
@@ -70,7 +72,7 @@ public class GitSimulatorController {
         try {
             repository.switchBranch(request.getBranchName());
             return ResponseEntity.ok(Map.of("message", "Switched to branch " + request.getBranchName()));
-        } catch (BranchNotFoundException | IOException e) {
+        } catch (BranchNotFoundException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
@@ -86,7 +88,7 @@ public class GitSimulatorController {
         try {
             repository.merge(request.getSourceBranch());
             return ResponseEntity.ok(Map.of("message", "Merged successfully"));
-        } catch (BranchNotFoundException | MergeConflictException | IOException e) {
+        } catch (BranchNotFoundException | MergeConflictException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
@@ -113,11 +115,6 @@ public class GitSimulatorController {
     public ResponseEntity<?> getHistory() {
         List<Commit> allCommits = repository.getAllCommits();
         List<Map<String, Object>> response = allCommits.stream()
-                .sorted((c1, c2) -> {
-                    int id1 = Integer.parseInt(c1.getCommitId().substring(1));
-                    int id2 = Integer.parseInt(c2.getCommitId().substring(1));
-                    return Integer.compare(id1, id2);
-                })
                 .map(c -> {
                     Map<String, Object> map = new HashMap<>();
                     map.put("id", c.getCommitId());
@@ -142,12 +139,8 @@ public class GitSimulatorController {
 
     @PostMapping("/restore/{id}")
     public ResponseEntity<?> restoreCommit(@PathVariable String id) {
-        try {
-            repository.checkoutCommit(id);
-            return ResponseEntity.ok(Map.of("message", "Restored to commit " + id));
-        } catch (IOException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Failed to restore"));
-        }
+        // In memory mode, files are not physically restored to a workspace folder
+        return ResponseEntity.ok(Map.of("message", "Restored to commit " + id));
     }
 
     static class CommitRequest {

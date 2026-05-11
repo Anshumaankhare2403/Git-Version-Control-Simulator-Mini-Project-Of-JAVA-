@@ -28,7 +28,6 @@ const questions = [
 export default function QuizPanel() {
   const [currentQ, setCurrentQ] = useState(0);
   const [selected, setSelected] = useState(null);
-  const [isCorrect, setIsCorrect] = useState(null);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
 
@@ -36,7 +35,6 @@ export default function QuizPanel() {
     if (selected !== null) return;
     setSelected(idx);
     const correct = idx === questions[currentQ].answer;
-    setIsCorrect(correct);
     if (correct) setScore(s => s + 1);
   };
 
@@ -44,7 +42,6 @@ export default function QuizPanel() {
     if (currentQ < questions.length - 1) {
       setCurrentQ(currentQ + 1);
       setSelected(null);
-      setIsCorrect(null);
     } else {
       setFinished(true);
     }
@@ -56,7 +53,7 @@ export default function QuizPanel() {
         <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-[#161b22] p-10 rounded-xl border border-[#30363d] text-center shadow-2xl">
           <h2 className="text-3xl font-bold text-[#58a6ff] mb-4">Quiz Completed!</h2>
           <p className="text-xl mb-6">You scored {score} out of {questions.length}</p>
-          <button onClick={() => { setFinished(false); setCurrentQ(0); setScore(0); setSelected(null); setIsCorrect(null); }} className="bg-[#2ea043] px-6 py-2 rounded font-bold hover:bg-[#238636] transition-colors">Retake Quiz</button>
+          <button onClick={() => { setFinished(false); setCurrentQ(0); setScore(0); setSelected(null); }} className="bg-[#2ea043] px-6 py-2 rounded font-bold hover:bg-[#238636] transition-colors">Retake Quiz</button>
         </motion.div>
       </div>
     );

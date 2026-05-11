@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Book, GitCommit, GitBranch, Cloud, Play, CheckCircle } from 'lucide-react';
+import { Book, GitCommit, GitBranch, Cloud } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const tutorials = [
